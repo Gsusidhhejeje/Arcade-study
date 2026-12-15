@@ -1,0 +1,908 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Arcade</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101329;color:white;font-family:Arial,sans-serif}
+header{background:#191e40;padding:18px;text-align:center;border-bottom:3px solid #765cff}
+header h1{margin:0;color:#bcaaff;font-size:30px}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#171b35}
+button{border:0;border-radius:10px;padding:11px 15px;background:#765cff;color:white;font-weight:bold;cursor:pointer;margin:4px}
+button:hover{filter:brightness(1.15)}
+input,textarea,select{width:100%;padding:12px;border-radius:9px;border:1px solid #555;background:#202644;color:white;margin:7px 0}
+textarea{min-height:120px}
+main{max-width:1050px;margin:auto;padding:18px}
+.page{display:none}
+.page.active{display:block}
+.card,.panel{background:#1c2242;padding:18px;border-radius:15px;margin:12px 0;border:1px solid #343b68}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.big{font-size:22px;font-weight:bold}
+.muted{color:#b7bddb}
+.term{font-size:27px;font-weight:bold;margin:25px 0}
+.answer{display:block;width:100%;text-align:left;background:#30385f;margin:8px 0}
+.good{color:#6cffaa}
+.bad{color:#ff8d9c}
+#gameCanvas{width:100%;background:#263d39;border-radius:12px;display:block;touch-action:manipulation}
+.small{font-size:13px;color:#b7bddb}
+.roomcode{font-size:32px;letter-spacing:6px;color:#bcaaff;font-weight:bold}
+footer{text-align:center;padding:25px;color:#9299bc}
+</style>
+</head>
+
+<body>
+<header>
+<h1>🎮 STUDY ARCADE</h1>
+<p>Study • Play • Compete • Have Fun</p>
+<div id="connection">Connecting to Firebase...</div>
+</header>
+
+<nav>
+<button onclick="showPage('home')">🏠 Home</button>
+<button onclick="showPage('sets')">📚 Study Sets</button>
+<button onclick="showPage('create')">➕ Create Set</button>
+<button onclick="showPage('study')">🃏 Flashcards</button>
+<button onclick="showPage('quiz')">📝 Quiz</button>
+<button onclick="showPage('games')">🎮 Games</button>
+<button onclick="showPage('multiplayer')">👥 Play With Friends</button>
+</nav>
+
+<main>
+
+<section id="home" class="page active">
+<div class="panel">
+<h2>Welcome to Study Arcade!</h2>
+<p>Make study sets, practice your school subjects, and play games with friends.</p>
+<p id="setCount">Loading study sets...</p>
+<button onclick="showPage('create')">Create a Study Set</button>
+<button onclick="showPage('games')">Play a Game</button>
+</div>
+<div class="grid">
+<div class="card"><h3>📚 Study Sets</h3><p>Save and share your study guides.</p></div>
+<div class="card"><h3>🃏 Flashcards</h3><p>Practice your terms and definitions.</p></div>
+<div class="card"><h3>🏆 Multiplayer</h3><p>Join your friends with a room code.</p></div>
+<div class="card"><h3>🛡️ Tower Defense</h3><p>Defend your path with towers.</p></div>
+</div>
+</section>
+
+<section id="sets" class="page">
+<h2>📚 Your Study Sets</h2>
+<p class="muted">Sets are loaded from your Firebase database.</p>
+<div id="setsList">Loading sets...</div>
+</section>
+
+<section id="create" class="page">
+<h2>➕ Create a Study Set</h2>
+<div class="panel">
+<label>Study set title</label>
+<input id="setTitle" placeholder="Example: World History Midterm">
+<label>Subject</label>
+<input id="setSubject" placeholder="Example: History">
+<label>Terms and definitions</label>
+<p class="small">Put one card on each line. Separate the term and definition with a | symbol.</p>
+<textarea id="setText" placeholder="Conquistador | Spanish conqueror who explored and took control of territories in the Americas.&#10;Columbian Exchange | Exchange of plants, animals, diseases, and people between continents."></textarea>
+<button onclick="saveSet()">💾 Save Study Set</button>
+<div id="saveMessage"></div>
+</div>
+</section>
+
+<section id="study" class="page">
+<h2>🃏 Flashcards</h2>
+<select id="studySelect"></select>
+<div class="panel" style="text-align:center">
+<p id="cardNumber">Choose a study set</p>
+<div class="term" id="flashTerm">Your flashcard will appear here.</div>
+<div id="flashDefinition" class="muted"></div>
+<button onclick="flipCard()">Flip Card</button>
+<button onclick="previousCard()">⬅ Previous</button>
+<button onclick="nextCard()">Next ➡</button>
+</div>
+</section>
+
+<section id="quiz" class="page">
+<h2>📝 Practice Quiz</h2>
+<select id="quizSelect"></select>
+<button onclick="startQuiz()">Start Quiz</button>
+<div class="panel" id="quizArea">Choose a study set to begin.</div>
+</section>
+
+<section id="games" class="page">
+<h2>🎮 Game Arcade</h2>
+<div class="grid">
+<div class="card">
+<h3>⚡ Classic Quiz</h3>
+<p>Answer questions and earn points.</p>
+<button onclick="startGameQuiz('classic')">Play</button>
+</div>
+<div class="card">
+<h3>💰 Gold Quest</h3>
+<p>Answer correctly to collect points.</p>
+<button onclick="startGameQuiz('gold')">Play</button>
+</div>
+<div class="card">
+<h3>❤️ Survival</h3>
+<p>Try to answer as many questions as possible.</p>
+<button onclick="startGameQuiz('survival')">Play</button>
+</div>
+<div class="card">
+<h3>🏁 Speed Race</h3>
+<p>Answer questions to move through the race.</p>
+<button onclick="startGameQuiz('speed')">Play</button>
+</div>
+<div class="card">
+<h3>🛡️ Tower Defense</h3>
+<p>Build towers and stop the enemies.</p>
+<button onclick="startDefense()">Play Tower Defense</button>
+</div>
+</div>
+<div class="panel" id="gameArea">Choose a game to start playing.</div>
+</section>
+
+<section id="multiplayer" class="page">
+<h2>👥 Play With Friends</h2>
+<div class="panel">
+<h3>Create a room</h3>
+<input id="playerName" placeholder="Your player name">
+<select id="roomSetSelect"></select>
+<select id="roomMode">
+<option value="classic">Classic Quiz</option>
+<option value="gold">Gold Quest</option>
+<option value="survival">Survival</option>
+<option value="speed">Speed Race</option>
+</select>
+<button onclick="createRoom()">Create Room</button>
+</div>
+<div class="panel">
+<h3>Join a room</h3>
+<input id="joinName" placeholder="Your player name">
+<input id="joinCode" placeholder="Enter room code">
+<button onclick="joinRoom()">Join Room</button>
+</div>
+<div class="panel" id="roomArea">Create a room or join a friend's room.</div>
+</section>
+
+<section id="defense" class="page">
+<h2>🛡️ Tower Defense</h2>
+<div class="panel">
+<p>Coins: <b id="coins">100</b> | Lives: <b id="lives">10</b> | Wave: <b id="wave">0</b></p>
+<p id="defenseMessage">Choose a tower and place it beside the path.</p>
+<button onclick="selectTower('archer')">🏹 Archer - 35 coins</button>
+<button onclick="selectTower('cannon')">💣 Cannon - 60 coins</button>
+<button onclick="selectTower('magic')">✨ Magic - 80 coins</button>
+<button onclick="startWave()">Start Next Wave</button>
+<button onclick="upgradeTower()">Upgrade Selected Tower</button>
+<button onclick="resetDefense()">Restart</button>
+<canvas id="gameCanvas" width="800" height="420"></canvas>
+<p class="small">Tap the grass beside the road to place a tower. Tap an existing tower to select it. Towers automatically attack nearby enemies.</p>
+</div>
+</section>
+
+</main>
+
+<footer>Study Arcade • Learn something new every day!</footer>
+
+<script>
+// FIREBASE CONNECTION
+const firebaseConfig = {
+  apiKey: "AIzaSyCw70wue-k6Y22l2ywfBsyyI3zQjxPF3rY",
+  authDomain: "study-arcade-132bd.firebaseapp.com",
+  databaseURL: "https://study-arcade-132bd-default-rtdb.firebaseio.com/",
+  projectId: "study-arcade-132bd",
+  storageBucket: "study-arcade-132bd.firebasestorage.app",
+  messagingSenderId: "82229442722",
+  appId: "1:82229442722:web:1219fe65ed46168e3b7ffb",
+  measurementId: "G-9T6BKZGS7E"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.database();
+const setsRef = db.ref("publicSets");
+const roomsRef = db.ref("rooms");
+
+let uid = null;
+let sets = {};
+let currentCards = [];
+let cardIndex = 0;
+let showingAnswer = false;
+let quizCards = [];
+let quizIndex = 0;
+let quizScore = 0;
+let quizLives = 3;
+let quizMode = "classic";
+let currentRoom = null;
+let currentRoomCode = null;
+let roomListener = null;
+
+const $ = id => document.getElementById(id);
+
+function safe(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  $(id).classList.add("active");
+}
+
+auth.signInAnonymously().catch(error => {
+  $("connection").textContent = "Firebase sign-in error: " + error.message;
+});
+
+auth.onAuthStateChanged(user => {
+  if (!user) return;
+  uid = user.uid;
+  $("connection").textContent = "🟢 Connected to Study Arcade";
+  loadSets();
+});
+
+function loadSets() {
+  setsRef.on("value", snapshot => {
+    sets = snapshot.val() || {};
+    renderSets();
+    updateSelects();
+    $("setCount").textContent = Object.keys(sets).length + " study sets available";
+  }, error => {
+    $("connection").textContent = "Database error: " + error.message;
+  });
+}
+
+function renderSets() {
+  const list = $("setsList");
+  const entries = Object.entries(sets);
+  if (!entries.length) {
+    list.innerHTML = "<p>No study sets found. Create your first one!</p>";
+    return;
+  }
+
+  list.innerHTML = entries.map(([id, s]) => `
+    <div class="card">
+      <h3>${safe(s.title)}</h3>
+      <p>${safe(s.subject || "General")} • ${(s.cards || []).length} cards</p>
+      <button onclick="openFlashcards('${id}')">Study</button>
+      <button onclick="openQuiz('${id}')">Quiz</button>
+      ${s.owner === uid ? `<button onclick="deleteSet('${id}')">Delete</button>` : ""}
+    </div>
+  `).join("");
+}
+
+function updateSelects() {
+  const entries = Object.entries(sets);
+  ["studySelect","quizSelect","roomSetSelect"].forEach(id => {
+    const el = $(id);
+    const old = el.value;
+    el.innerHTML = entries.map(([key,s]) =>
+      `<option value="${key}">${safe(s.title)}</option>`
+    ).join("");
+    if (entries.some(([key]) => key === old)) el.value = old;
+  });
+}
+
+function saveSet() {
+  if (!uid) return alert("Please wait for Firebase to connect.");
+  const title = $("setTitle").value.trim();
+  const subject = $("setSubject").value.trim();
+  const lines = $("setText").value.split("\n").filter(x => x.trim());
+  const cards = lines.map(line => {
+    const parts = line.split("|");
+    return {
+      term: (parts.shift() || "").trim(),
+      definition: parts.join("|").trim()
+    };
+  }).filter(c => c.term && c.definition);
+
+  if (!title) return alert("Enter a study set title.");
+  if (!cards.length) return alert("Add at least one term and definition using | between them.");
+
+  const newSet = {
+    title, subject, cards, owner: uid, created: Date.now()
+  };
+
+  setsRef.push(newSet).then(() => {
+    $("saveMessage").innerHTML = '<p class="good">Study set saved!</p>';
+    $("setTitle").value = "";
+    $("setSubject").value = "";
+    $("setText").value = "";
+    showPage("sets");
+  }).catch(error => alert("Could not save: " + error.message));
+}
+
+function deleteSet(id) {
+  if (!confirm("Delete this study set?")) return;
+  if (sets[id]?.owner !== uid) return alert("You can only delete your own sets.");
+  setsRef.child(id).remove();
+}
+
+function openFlashcards(id) {
+  $("studySelect").value = id;
+  showPage("study");
+  loadFlashcards();
+}
+
+function loadFlashcards() {
+  const id = $("studySelect").value;
+  currentCards = sets[id]?.cards || [];
+  cardIndex = 0;
+  showingAnswer = false;
+  displayCard();
+}
+
+function displayCard() {
+  if (!currentCards.length) {
+    $("flashTerm").textContent = "No cards in this set.";
+    $("flashDefinition").textContent = "";
+    $("cardNumber").textContent = "";
+    return;
+  }
+  const c = currentCards[cardIndex];
+  $("cardNumber").textContent = `Card ${cardIndex+1} of ${currentCards.length}`;
+  $("flashTerm").textContent = showingAnswer ? c.definition : c.term;
+  $("flashDefinition").textContent = showingAnswer ? "Definition" : "Tap Flip Card to see the answer.";
+}
+
+function flipCard() {
+  showingAnswer = !showingAnswer;
+  displayCard();
+}
+function nextCard() {
+  if (!currentCards.length) return;
+  cardIndex = (cardIndex + 1) % currentCards.length;
+  showingAnswer = false;
+  displayCard();
+}
+function previousCard() {
+  if (!currentCards.length) return;
+  cardIndex = (cardIndex - 1 + currentCards.length) % currentCards.length;
+  showingAnswer = false;
+  displayCard();
+}
+$("studySelect").addEventListener("change", loadFlashcards);
+
+function openQuiz(id) {
+  $("quizSelect").value = id;
+  showPage("quiz");
+  startQuiz();
+}
+
+function startQuiz() {
+  const id = $("quizSelect").value;
+  const cards = sets[id]?.cards || [];
+  if (!cards.length) return alert("Choose a study set with cards.");
+  quizCards = [...cards].sort(() => Math.random() - .5);
+  quizIndex = 0;
+  quizScore = 0;
+  showQuizQuestion();
+}
+
+function showQuizQuestion() {
+  if (quizIndex >= quizCards.length) {
+    $("quizArea").innerHTML = `<h3>Quiz complete!</h3><p>Your score: ${quizScore} / ${quizCards.length}</p><button onclick="startQuiz()">Try Again</button>`;
+    return;
+  }
+  const c = quizCards[quizIndex];
+  const options = [c.definition];
+  const others = Object.values(sets).flatMap(s => s.cards || [])
+    .filter(x => x.definition !== c.definition)
+    .sort(() => Math.random() - .5);
+  others.slice(0,3).forEach(x => options.push(x.definition));
+  while (options.length < 4) options.push("Try reviewing this card again.");
+  options.sort(() => Math.random() - .5);
+
+  $("quizArea").innerHTML = `
+    <p>Question ${quizIndex+1} of ${quizCards.length}</p>
+    <h3>${safe(c.term)}</h3>
+    ${options.map(o => `<button class="answer" onclick="answerQuiz(this,${JSON.stringify(o).replace(/</g,"\\u003c")})">${safe(o)}</button>`).join("")}
+    <p id="quizFeedback"></p>
+  `;
+}
+
+function answerQuiz(button, answer) {
+  const correct = quizCards[quizIndex].definition;
+  document.querySelectorAll("#quizArea button.answer").forEach(b => b.disabled = true);
+  if (answer === correct) {
+    quizScore++;
+    $("quizFeedback").innerHTML = '<span class="good">Correct!</span>';
+  } else {
+    $("quizFeedback").innerHTML = '<span class="bad">Not quite. The answer is: ' + safe(correct) + '</span>';
+  }
+  quizIndex++;
+  setTimeout(showQuizQuestion, 1000);
+}
+
+// SOLO GAME MODES
+function startGameQuiz(mode) {
+  quizMode = mode;
+  const id = $("quizSelect").value || Object.keys(sets)[0];
+  const cards = sets[id]?.cards || [];
+  if (!cards.length) {
+    showPage("games");
+    $("gameArea").innerHTML = "Create or select a study set first.";
+    return;
+  }
+  quizCards = [...cards].sort(() => Math.random() - .5);
+  quizIndex = 0;
+  quizScore = 0;
+  quizLives = 3;
+  showPage("games");
+  showArcadeQuestion();
+}
+
+function showArcadeQuestion() {
+  if (quizIndex >= quizCards.length || (quizMode === "survival" && quizLives <= 0)) {
+    $("gameArea").innerHTML = `<h3>🏆 Game Over!</h3><p>Score: ${quizScore}</p><button onclick="showPage('games')">Back to Games</button>`;
+    return;
+  }
+  const c = quizCards[quizIndex];
+  const options = [c.definition];
+  const others = Object.values(sets).flatMap(s => s.cards || [])
+    .filter(x => x.definition !== c.definition)
+    .sort(() => Math.random() - .5);
+  others.slice(0,3).forEach(x => options.push(x.definition));
+  while (options.length < 4) options.push("Review this card.");
+  options.sort(() => Math.random() - .5);
+
+  $("gameArea").innerHTML = `
+    <h3>${quizMode.toUpperCase()}</h3>
+    <p>Question ${quizIndex+1}/${quizCards.length} • Score: ${quizScore} • Lives: ${quizLives}</p>
+    <h2>${safe(c.term)}</h2>
+    ${options.map(o => `<button class="answer" onclick="arcadeAnswer(${JSON.stringify(o).replace(/</g,"\\u003c")})">${safe(o)}</button>`).join("")}
+  `;
+}
+
+function arcadeAnswer(answer) {
+  const correct = quizCards[quizIndex].definition;
+  if (answer === correct) {
+    let points = quizMode === "gold" ? 20 : quizMode === "speed" ? 15 : 10;
+    quizScore += points;
+  } else if (quizMode === "survival") {
+    quizLives--;
+  }
+  quizIndex++;
+  showArcadeQuestion();
+}
+
+// MULTIPLAYER ROOMS
+function makeCode() {
+  return Math.random().toString(36).substring(2,8).toUpperCase();
+}
+
+function createRoom() {
+  const name = $("playerName").value.trim() || "Player";
+  const setId = $("roomSetSelect").value;
+  if (!sets[setId]) return alert("Create a study set first.");
+  const cards = [...sets[setId].cards].sort(() => Math.random() - .5);
+  if (!cards.length) return alert("This study set has no cards.");
+
+  const code = makeCode();
+  const room = {
+    code,
+    host: uid,
+    setId,
+    setTitle: sets[setId].title,
+    mode: $("roomMode").value,
+    status: "waiting",
+    questionIndex: 0,
+    cards,
+    players: {
+      [uid]: { name, score: 0, answered: false, lives: 3 }
+    },
+    created: Date.now()
+  };
+
+  roomsRef.child(code).set(room).then(() => {
+    enterRoom(code);
+  }).catch(e => alert(e.message));
+}
+
+function joinRoom() {
+  const name = $("joinName").value.trim() || "Player";
+  const code = $("joinCode").value.trim().toUpperCase();
+  if (!code) return alert("Enter a room code.");
+  roomsRef.child(code).once("value").then(snapshot => {
+    if (!snapshot.exists()) return alert("Room not found.");
+    const room = snapshot.val();
+    if (room.status !== "waiting") return alert("This game has already started.");
+    return roomsRef.child(code + "/players/" + uid).set({
+      name, score: 0, answered: false, lives: 3
+    }).then(() => enterRoom(code));
+  }).catch(e => alert(e.message));
+}
+
+function enterRoom(code) {
+  if (roomListener && currentRoomCode) {
+    roomsRef.child(currentRoomCode).off("value", roomListener);
+  }
+  currentRoomCode = code;
+  showPage("multiplayer");
+  roomListener = snapshot => {
+    currentRoom = snapshot.val();
+    if (!currentRoom) {
+      $("roomArea").innerHTML = "This room no longer exists.";
+      return;
+    }
+    renderRoom();
+  };
+  roomsRef.child(code).on("value", roomListener);
+}
+
+function renderRoom() {
+  const r = currentRoom;
+  const players = Object.entries(r.players || {});
+  const isHost = r.host === uid;
+  let html = `<h3>Room <span class="roomcode">${safe(r.code)}</span></h3>`;
+  html += `<p>Game: ${safe(r.mode)} • Set: ${safe(r.setTitle)}</p>`;
+  html += `<h3>Players</h3>`;
+  html += players.sort((a,b) => (b[1].score||0)-(a[1].score||0)).map(([id,p]) =>
+    `<p>${safe(p.name)} — ${p.score || 0} points ${id===uid ? "(You)" : ""}</p>`
+  ).join("");
+
+  if (r.status === "waiting") {
+    html += `<p>Waiting for players...</p>`;
+    if (isHost) html += `<button onclick="startRoomGame()">Start Game</button>`;
+  } else if (r.status === "finished") {
+    html += `<h2>🏆 Game Finished!</h2>`;
+    if (isHost) html += `<button onclick="closeRoom()">Close Room</button>`;
+  } else {
+    const c = r.cards[r.questionIndex];
+    if (!c) {
+      html += "<p>Game complete!</p>";
+    } else {
+      html += `<h3>Question ${r.questionIndex+1} of ${r.cards.length}</h3>`;
+      html += `<h2>${safe(c.term)}</h2>`;
+      const answered = r.players[uid]?.answered;
+      if (!answered) {
+        const opts = [c.definition];
+        const wrong = r.cards.filter(x=>x.definition!==c.definition).sort(()=>Math.random()-.5);
+        wrong.slice(0,3).forEach(x=>opts.push(x.definition));
+        opts.sort(()=>Math.random()-.5);
+        html += opts.map(o => `<button class="answer" onclick="submitRoomAnswer(${JSON.stringify(o).replace(/</g,"\\u003c")})">${safe(o)}</button>`).join("");
+      } else {
+        html += "<p>You answered. Waiting for the host to continue...</p>";
+      }
+      if (isHost) html += `<button onclick="nextRoomQuestion()">Next Question ➡</button>`;
+    }
+  }
+  $("roomArea").innerHTML = html;
+}
+
+function startRoomGame() {
+  if (currentRoom?.host !== uid) return;
+  roomsRef.child(currentRoomCode).update({
+    status: "playing",
+    questionIndex: 0
+  });
+}
+
+function submitRoomAnswer(answer) {
+  const r = currentRoom;
+  if (!r || r.status !== "playing") return;
+  const player = r.players[uid];
+  if (!player || player.answered) return;
+  const c = r.cards[r.questionIndex];
+  const correct = answer === c.definition;
+  const points = correct ? (r.mode === "gold" ? 20 : r.mode === "speed" ? 15 : 10) : 0;
+  roomsRef.child(currentRoomCode + "/players/" + uid).update({
+    answered: true,
+    score: (player.score || 0) + points,
+    lives: (player.lives ?? 3) - (correct ? 0 : 1)
+  });
+}
+
+function nextRoomQuestion() {
+  const r = currentRoom;
+  if (!r || r.host !== uid) return;
+  const next = r.questionIndex + 1;
+  if (next >= r.cards.length) {
+    roomsRef.child(currentRoomCode).update({status:"finished"});
+    return;
+  }
+  const updates = {questionIndex:next};
+  Object.keys(r.players || {}).forEach(id => {
+    updates["players/" + id + "/answered"] = false;
+  });
+  roomsRef.child(currentRoomCode).update(updates);
+}
+
+function closeRoom() {
+  if (currentRoom?.host !== uid) return;
+  roomsRef.child(currentRoomCode).remove();
+  $("roomArea").innerHTML = "Room closed.";
+  currentRoomCode = null;
+  currentRoom = null;
+}
+
+// TOWER DEFENSE GAME
+const canvas = $("gameCanvas");
+const ctx = canvas.getContext("2d");
+const pathPoints = [
+  [-20,210],[120,210],[120,90],[310,90],
+  [310,340],[510,340],[510,170],[690,170],[690,260],[820,260]
+];
+
+let towers = [];
+let enemies = [];
+let shots = [];
+let coins = 100;
+let lives = 10;
+let wave = 0;
+let selectedTowerType = "archer";
+let selectedTower = null;
+let enemiesToSpawn = 0;
+let spawnTimer = 0;
+let gameRunning = false;
+let lastFrame = 0;
+
+const towerInfo = {
+  archer:{cost:35,range:115,damage:12,rate:0.8,color:"#65d8ff"},
+  cannon:{cost:60,range:90,damage:35,rate:1.5,color:"#ff9f43"},
+  magic:{cost:80,range:145,damage:20,rate:0.65,color:"#c59bff"}
+};
+
+function selectTower(type) {
+  selectedTowerType = type;
+  $("defenseMessage").textContent = type + " tower selected. Tap grass to place it.";
+}
+
+function startDefense() {
+  showPage("defense");
+  if (!gameRunning) {
+    gameRunning = true;
+    lastFrame = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+  drawGame();
+}
+
+function resetDefense() {
+  towers = [];
+  enemies = [];
+  shots = [];
+  coins = 100;
+  lives = 10;
+  wave = 0;
+  enemiesToSpawn = 0;
+  spawnTimer = 0;
+  selectedTower = null;
+  updateDefenseStats();
+  drawGame();
+}
+
+function updateDefenseStats() {
+  $("coins").textContent = coins;
+  $("lives").textContent = lives;
+  $("wave").textContent = wave;
+}
+
+function startWave() {
+  if (enemies.length || enemiesToSpawn > 0) {
+    $("defenseMessage").textContent = "Finish the current wave first!";
+    return;
+  }
+  wave++;
+  enemiesToSpawn = 5 + wave * 2;
+  spawnTimer = 0;
+  $("defenseMessage").textContent = "Wave " + wave + " started!";
+  updateDefenseStats();
+}
+
+function distance(a,b) {
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function placeTower(x,y) {
+  const existing = towers.find(t => distance(t,{x,y}) < 25);
+  if (existing) {
+    selectedTower = existing;
+    $("defenseMessage").textContent = "Tower selected. Upgrade it if you have enough coins.";
+    drawGame();
+    return;
+  }
+  if (isOnPath(x,y)) {
+    $("defenseMessage").textContent = "Place towers on the grass, not on the road.";
+    return;
+  }
+  const info = towerInfo[selectedTowerType];
+  if (coins < info.cost) {
+    $("defenseMessage").textContent = "Not enough coins!";
+    return;
+  }
+  coins -= info.cost;
+  const tower = {x,y,type:selectedTowerType,level:1,cooldown:0};
+  towers.push(tower);
+  selectedTower = tower;
+  updateDefenseStats();
+  drawGame();
+}
+
+function upgradeTower() {
+  if (!selectedTower) return alert("Select a tower first.");
+  const cost = selectedTower.level * 35;
+  if (coins < cost) return alert("Not enough coins. Upgrade costs " + cost + ".");
+  coins -= cost;
+  selectedTower.level++;
+  updateDefenseStats();
+  drawGame();
+}
+
+function isOnPath(x,y) {
+  for (let i=0;i<pathPoints.length-1;i++) {
+    const a=pathPoints[i], b=pathPoints[i+1];
+    const dx=b[0]-a[0], dy=b[1]-a[1];
+    const length=dx*dx+dy*dy;
+    const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/length));
+    const px=a[0]+t*dx, py=a[1]+t*dy;
+    if (Math.hypot(x-px,y-py)<32) return true;
+  }
+  return false;
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX-rect.left)*canvas.width/rect.width;
+  const y=(e.clientY-rect.top)*canvas.height/rect.height;
+  placeTower(x,y);
+});
+
+function spawnEnemy() {
+  const hp = 35 + wave * 12;
+  enemies.push({
+    x:pathPoints[0][0],y:pathPoints[0][1],
+    segment:0,progress:0,hp,maxHp:hp,speed:42+wave*2
+  });
+  enemiesToSpawn--;
+}
+
+function moveEnemy(e,dt) {
+  let remaining=e.speed*dt;
+  while (remaining>0 && e.segment<pathPoints.length-1) {
+    const a=pathPoints[e.segment], b=pathPoints[e.segment+1];
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    const len=Math.hypot(dx,dy);
+    const available=len-e.progress;
+    const move=Math.min(remaining,available);
+    e.progress+=move;
+    remaining-=move;
+    e.x=a[0]+dx*(e.progress/len);
+    e.y=a[1]+dy*(e.progress/len);
+    if (e.progress>=len) {
+      e.segment++;
+      e.progress=0;
+    }
+  }
+}
+
+function gameLoop(time) {
+  if (!gameRunning) return;
+  const dt=Math.min((time-lastFrame)/1000,0.05);
+  lastFrame=time;
+  updateGame(dt);
+  drawGame();
+  requestAnimationFrame(gameLoop);
+}
+
+function updateGame(dt) {
+  if (enemiesToSpawn>0) {
+    spawnTimer-=dt;
+    if (spawnTimer<=0) {
+      spawnEnemy();
+      spawnTimer=0.85;
+    }
+  }
+
+  enemies.forEach(e=>moveEnemy(e,dt));
+
+  enemies = enemies.filter(e=>{
+    if (e.segment>=pathPoints.length-1) {
+      lives--;
+      updateDefenseStats();
+      if (lives<=0) {
+        $("defenseMessage").textContent="Game over! Press Restart to play again.";
+        enemiesToSpawn=0;
+        enemies=[];
+      }
+      return false;
+    }
+    return e.hp>0;
+  });
+
+  towers.forEach(t=>{
+    t.cooldown-=dt;
+    if (t.cooldown<=0) {
+      const info=towerInfo[t.type];
+      const target=enemies.find(e=>distance(t,e)<=info.range);
+      if (target) {
+        shots.push({x:t.x,y:t.y,target,damage:info.damage*t.level});
+        t.cooldown=info.rate;
+      }
+    }
+  });
+
+  shots.forEach(s=>{
+    if (enemies.includes(s.target)) {
+      s.target.hp-=s.damage;
+      if (s.target.hp<=0) {
+        coins+=10;
+        updateDefenseStats();
+      }
+    }
+  });
+  shots=[];
+
+  if (enemies.length===0 && enemiesToSpawn===0 && wave>0 && lives>0) {
+    $("defenseMessage").textContent="Wave cleared! Start the next wave.";
+  }
+}
+
+function drawGame() {
+  ctx.clearRect(0,0,800,420);
+  ctx.fillStyle="#315b42";
+  ctx.fillRect(0,0,800,420);
+
+  // Road
+  ctx.beginPath();
+  ctx.moveTo(pathPoints[0][0],pathPoints[0][1]);
+  pathPoints.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));
+  ctx.strokeStyle="#b6a17b";
+  ctx.lineWidth=55;
+  ctx.lineCap="round";
+  ctx.lineJoin="round";
+  ctx.stroke();
+
+  ctx.strokeStyle="#e3d1a9";
+  ctx.lineWidth=3;
+  ctx.setLineDash([12,12]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Towers
+  towers.forEach(t=>{
+    const info=towerInfo[t.type];
+    if (t===selectedTower) {
+      ctx.beginPath();
+      ctx.arc(t.x,t.y,info.range,0,Math.PI*2);
+      ctx.fillStyle="rgba(255,255,255,0.08)";
+      ctx.fill();
+      ctx.strokeStyle="#ffffff";
+      ctx.lineWidth=2;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,17,0,Math.PI*2);
+    ctx.fillStyle=info.color;
+    ctx.fill();
+    ctx.strokeStyle="#172033";
+    ctx.lineWidth=3;
+    ctx.stroke();
+    ctx.fillStyle="#111";
+    ctx.font="bold 13px Arial";
+    ctx.textAlign="center";
+    ctx.fillText(t.level,t.x,t.y+5);
+  });
+
+  // Enemies
+  enemies.forEach(e=>{
+    ctx.beginPath();
+    ctx.arc(e.x,e.y,12,0,Math.PI*2);
+    ctx.fillStyle="#f05c68";
+    ctx.fill();
+    ctx.fillStyle="#111";
+    ctx.fillRect(e.x-14,e.y-21,28,4);
+    ctx.fillStyle="#6cff9d";
+    ctx.fillRect(e.x-14,e.y-21,28*Math.max(0,e.hp/e.maxHp),4);
+  });
+}
+
+$("gameCanvas").addEventListener("contextmenu",e=>e.preventDefault());
+</script>
+</body>
+</html>
